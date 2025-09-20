@@ -8,6 +8,7 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Remoting.Contexts;
 using System.Security.Policy;
 using System.Text;
 using System.Threading;
@@ -26,10 +27,12 @@ namespace 释放工具
  
         private System.Windows.Forms.Timer timer;
         private System.Timers.Timer timer2;
+        private System.Timers.Timer timer4;
         public Form1()
         {
             InitializeComponent(); InitializeTimer();
             InitializeTimer2();
+            InitializeTimer3();
          }
 
 
@@ -53,12 +56,28 @@ namespace 释放工具
         }
 
 
+
+        //2分钟一次
+        private void InitializeTimer3()
+        {
+            timer4 = new System.Timers.Timer(300000); // 设置间隔时间为60000毫秒（1分钟）
+            timer4.Elapsed += OnTimedEvent2; // 指定事件触发时调用的方法
+            timer4.AutoReset = true; // 设置是否重复执行
+            timer4.Enabled = true; // 启动定时器
+        }
+
         private void  OnTimedEvent(Object source, ElapsedEventArgs e)
         {
             licaishifang2();
             jiedianshifang2();
             zhiya2();
         }
+
+        private void OnTimedEvent2(Object source, ElapsedEventArgs e)
+        {
+            dengji();
+        }
+
 
 
 
@@ -73,7 +92,149 @@ namespace 释放工具
                 await DailyCallback();
             }
 
+
+            //专家排3，3d，排5计算
+            if (now.Hour == 23 && now.Minute == 58) // 检查是否为22:00
+            {
+                licaishifang();
+                jiedianshifang();
+                zhiya();
+            }
+
         }
+
+
+
+        public void dengji()
+        {
+            DataTable  list = SqlHelper.ExcuteTable("select * from cq_user");
+
+
+            int index = 0;
+
+           for(int i=0; i<list.Rows.Count; i++) 
+            {
+
+
+         
+
+
+                DataTable dtzt= SqlHelper.ExcuteTable("select * from cq_user where zt_id='"+ list.Rows[i]["id"].ToString() + "'");
+
+                List<decimal> values = new List<decimal>();
+
+             
+
+
+                for(int cq = 0; cq < dtzt.Rows.Count; cq++)
+                {
+
+                    decimal zhituimoney = 0;
+                    decimal zhituituanduimoney = 0;
+                    var zttdmoney =SqlHelper.ExecScalar("select sum(yuanjia) from Cq_order a,cq_user b where a.user_id=b.Id and b.f_id like'%" + dtzt.Rows[cq]["id"].ToString() + "%' and a.type=2 and a.state=1").ToString();
+
+                    if (zttdmoney != "")
+                    {
+                        zhituituanduimoney = decimal.Parse(zttdmoney);
+                    }
+
+
+                    var ztmoney = SqlHelper.ExecScalar("select sum(yuanjia) from Cq_order  where user_id='" + dtzt.Rows[cq]["id"] + "' and type=2 and state=1").ToString();
+
+                    if(ztmoney != "")
+                    {
+                        zhituimoney = decimal.Parse(ztmoney);
+                    }
+
+
+
+
+
+                        values.Add(zhituimoney+zhituituanduimoney);
+
+                    
+                }
+
+
+            
+
+
+
+
+                var sortedAndRemoved = values.OrderByDescending(n => n).Skip(1).ToList();
+
+
+                decimal yeji = 0;
+
+
+                foreach (var item2 in sortedAndRemoved)
+                {
+                    yeji += item2;
+
+                }
+
+                int dengji = 0;
+
+                if (yeji >= 3000 && yeji < 10000)
+                {
+                    dengji = 1;
+                }
+
+                if (yeji >= 10000 && yeji < 30000)
+                {
+                    dengji = 2;
+                }
+
+                if (yeji >= 30000 && yeji < 80000)
+                {
+                    dengji = 3;
+                }
+
+                if (yeji >= 80000 && yeji < 200000)
+                {
+                    dengji = 4;
+                }
+
+                if (yeji >= 200000 && yeji < 600000)
+                {
+                    dengji = 5;
+                }
+
+                if (yeji >= 600000 && yeji < 1000000)
+                {
+                    dengji = 6;
+                }
+
+                if (yeji >= 1000000 && yeji <= 1000000000)
+                {
+                    dengji = 7;
+                }
+
+
+                int dj = dengji;
+
+
+
+                if (int.Parse(list.Rows[i]["jibie"].ToString()) < dj)
+                {
+                    index += 1;
+                    SqlHelper.ExcuteNoQuery("update cq_user set jibie='" + dj + "' where id='" + list.Rows[i]["id"].ToString() + "'");
+
+
+                    this.Invoke(new Action(() =>
+                    {
+                        this.textBox4.AppendText("成功升级" +index+ "条数据" + "");
+                    }));
+                }
+
+
+ 
+            }
+
+        }
+
+
+
 
         public void jiedianshifang()
         {
@@ -1733,6 +1894,11 @@ namespace 释放工具
         private void button4_Click(object sender, EventArgs e)
         {
             zhiya();
+        }
+
+        private void button5_Click(object sender, EventArgs e)
+        {
+            dengji();
         }
     }
 }
